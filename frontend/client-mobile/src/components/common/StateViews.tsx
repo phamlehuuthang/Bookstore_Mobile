@@ -1,18 +1,52 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import Animated, {
+  cancelAnimation,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+} from 'react-native-reanimated';
 import { colors } from '@/theme/colors';
+import { EASE_IN_OUT, MOTION_DURATION } from '@/theme/motion';
 
 export function BookGridSkeleton({ count = 4 }: { count?: number }) {
+  const reducedMotion = useReducedMotion();
+  const pulseOpacity = useSharedValue(0.85);
+
+  useEffect(() => {
+    if (reducedMotion) {
+      pulseOpacity.value = 0.75;
+      return;
+    }
+    pulseOpacity.value = withRepeat(
+      withTiming(0.45, {
+        duration: MOTION_DURATION.skeletonPulse,
+        easing: EASE_IN_OUT,
+      }),
+      -1,
+      true
+    );
+    return () => {
+      cancelAnimation(pulseOpacity);
+    };
+  }, [pulseOpacity, reducedMotion]);
+
+  const pulseStyle = useAnimatedStyle(() => ({
+    opacity: pulseOpacity.value,
+  }));
+
   return (
     <View style={styles.skeletonGrid}>
       {Array.from({ length: count }).map((_, idx) => (
-        <View key={idx} style={styles.skeletonCard}>
+        <Animated.View key={idx} style={[styles.skeletonCard, pulseStyle]}>
           <View style={styles.skeletonCover} />
           <View style={styles.skeletonLineWide} />
           <View style={styles.skeletonLineMedium} />
           <View style={styles.skeletonLineShort} />
-        </View>
+        </Animated.View>
       ))}
     </View>
   );

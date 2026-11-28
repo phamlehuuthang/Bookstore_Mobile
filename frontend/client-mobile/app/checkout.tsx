@@ -27,6 +27,9 @@ import { useAuth } from '@/hooks/useAuth';
 import { authService } from '@/services/authService';
 import { orderService } from '@/services/orderService';
 import { EmptyStateView } from '@/components/common/StateViews';
+import { FadeSlideView } from '@/components/motion/FadeSlideView';
+import { ScalePressable } from '@/components/motion/ScalePressable';
+import { triggerHaptic } from '@/theme/motion';
 import { evaluateVoucher } from '@/utils/voucherEligibility';
 
 function resolveVietQrBankCode(bankName: string): string {
@@ -171,6 +174,7 @@ export default function CheckoutScreen() {
       });
       clearSelectedAfterCheckout();
       await refreshCart();
+      triggerHaptic('success');
       setCreatedOrder(newOrder);
     } catch (err) {
       setCheckoutError(
@@ -197,9 +201,9 @@ export default function CheckoutScreen() {
     return (
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.successContainer}>
-          <View style={styles.successCircle}>
+          <FadeSlideView initialScale={0.88} offsetY={10} useSpringScale style={styles.successCircle}>
             <Ionicons name="checkmark-done" size={44} color="#FFFFFF" />
-          </View>
+          </FadeSlideView>
           <Text style={styles.successTitle}>Đặt hàng thành công!</Text>
           <Text selectable style={styles.successCode}>
             Mã đơn hàng: {createdOrder.orderCode}
@@ -685,19 +689,20 @@ export default function CheckoutScreen() {
               </View>
             ) : null}
           </View>
-          <Pressable
+          <ScalePressable
             onPress={handlePlaceOrder}
             disabled={isSubmitting || !chosenAddress}
-            style={({ pressed }) => [
+            pressedScale={0.96}
+            haptic="medium"
+            style={[
               styles.confirmBtn,
               (isSubmitting || !chosenAddress) && { opacity: 0.5 },
-              pressed && { opacity: 0.9, transform: [{ scale: 0.98 }] },
             ]}
           >
             <Text style={styles.confirmBtnText}>
               {isSubmitting ? 'Đang xử lý...' : 'Đặt hàng'}
             </Text>
-          </Pressable>
+          </ScalePressable>
         </View>
 
         {/* MODAL CHỌN VOUCHER TRỰC QUAN (CHUẨN SHOPEE / FAHASA) */}

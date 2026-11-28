@@ -19,6 +19,8 @@ import { useAuth } from '@/hooks/useAuth';
 import { useAiChat } from '@/hooks/useAiChat';
 import { BannerCarousel } from '@/components/common/BannerCarousel';
 import { BookCard } from '@/components/common/BookCard';
+import { AnimatedBadge } from '@/components/motion/AnimatedBadge';
+import { ScalePressable } from '@/components/motion/ScalePressable';
 import {
   BookGridSkeleton,
   EmptyStateView,
@@ -172,11 +174,11 @@ export default function HomeScreen() {
             accessibilityLabel="Thông báo"
           >
             <Ionicons name="notifications-outline" size={22} color={colors.textPrimary} />
-            {unreadNotifCount > 0 ? (
-              <View style={styles.badge}>
-                <Text style={styles.badgeText}>{unreadNotifCount}</Text>
-              </View>
-            ) : null}
+            <AnimatedBadge
+              count={unreadNotifCount}
+              style={styles.badge}
+              textStyle={styles.badgeText}
+            />
           </Pressable>
 
           <Pressable
@@ -185,11 +187,11 @@ export default function HomeScreen() {
             accessibilityLabel="Giỏ hàng"
           >
             <Ionicons name="cart-outline" size={23} color={colors.textPrimary} />
-            {totalItemsCount > 0 ? (
-              <View style={styles.badge}>
-                <Text style={styles.badgeText}>{totalItemsCount}</Text>
-              </View>
-            ) : null}
+            <AnimatedBadge
+              count={totalItemsCount}
+              style={styles.badge}
+              textStyle={styles.badgeText}
+            />
           </Pressable>
         </View>
       </View>
@@ -217,16 +219,15 @@ export default function HomeScreen() {
           ) : null}
         </View>
 
-        <Pressable
+        <ScalePressable
           onPress={openChat}
-          style={({ pressed }) => [
-            styles.supportQuickBtn,
-            pressed && { opacity: 0.85, transform: [{ scale: 0.97 }] },
-          ]}
+          pressedScale={0.95}
+          haptic="light"
+          style={styles.supportQuickBtn}
         >
           <Ionicons name="chatbubbles-outline" size={16} color={colors.primary} />
           <Text style={styles.supportQuickBtnText}>Tư vấn</Text>
-        </Pressable>
+        </ScalePressable>
       </View>
 
       <ScrollView

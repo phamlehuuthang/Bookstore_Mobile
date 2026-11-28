@@ -15,6 +15,8 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { formatCurrencyVND } from '@shared/types';
 import { colors } from '@/theme/colors';
+import { FadeSlideView } from '@/components/motion/FadeSlideView';
+import { ScalePressable } from '@/components/motion/ScalePressable';
 import { useAiChat } from '@/hooks/useAiChat';
 import { useCart } from '@/hooks/useCart';
 
@@ -177,12 +179,11 @@ export function FloatingAiChatbot() {
     <>
       {/* FLOATING ACTION BUTTON (FAB) */}
       <View pointerEvents="box-none" style={styles.fabContainer}>
-        <Pressable
+        <ScalePressable
           onPress={openChat}
-          style={({ pressed }) => [
-            styles.fabButton,
-            pressed && { transform: [{ scale: 0.94 }], opacity: 0.92 },
-          ]}
+          pressedScale={0.93}
+          haptic="light"
+          style={styles.fabButton}
           accessibilityLabel="Mở hộp thoại Trợ lý AI"
         >
           <View style={styles.sparkleBadge}>
@@ -190,7 +191,7 @@ export function FloatingAiChatbot() {
           </View>
           <Ionicons name="chatbubble-ellipses" size={24} color="#FFFFFF" />
           <Text style={styles.fabLabel}>Trợ lý AI</Text>
-        </Pressable>
+        </ScalePressable>
       </View>
 
       {/* MODAL SHEET TRƯỢT TỪ ĐÁY LÊN */}
@@ -255,8 +256,10 @@ export function FloatingAiChatbot() {
               {messages.map((msg) => {
                 const isUser = msg.sender === 'USER';
                 return (
-                  <View
+                  <FadeSlideView
                     key={msg.id}
+                    offsetY={8}
+                    duration={180}
                     style={[
                       styles.msgRow,
                       isUser ? styles.msgRowUser : styles.msgRowAi,
@@ -362,7 +365,7 @@ export function FloatingAiChatbot() {
                         {msg.timestamp}
                       </Text>
                     </View>
-                  </View>
+                  </FadeSlideView>
                 );
               })}
 

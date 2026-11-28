@@ -19,6 +19,10 @@ import { useAuth } from '@/hooks/useAuth';
 import { useAiChat } from '@/hooks/useAiChat';
 import { BookCard } from '@/components/common/BookCard';
 import { EmptyStateView, ErrorStateView } from '@/components/common/StateViews';
+import { AnimatedHeartButton } from '@/components/motion/AnimatedHeartButton';
+import { FadeSlideView } from '@/components/motion/FadeSlideView';
+import { ScalePressable } from '@/components/motion/ScalePressable';
+import { triggerHaptic } from '@/theme/motion';
 
 export default function BookDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -157,6 +161,7 @@ export default function BookDetailScreen() {
       return;
     }
     bookService.trackBookBehavior({ book, action: 'THEM_GIO_HANG' });
+    triggerHaptic('success');
     setAddedToast(true);
     setTimeout(() => setAddedToast(false), 2200);
   };
@@ -210,7 +215,10 @@ export default function BookDetailScreen() {
               </View>
             ) : null}
             <View style={{ flex: 1 }} />
-            <Pressable
+            <AnimatedHeartButton
+              isLiked={isLiked}
+              size={22}
+              style={styles.wishlistBtn}
               onPress={async () => {
                 if (!requireLoginOrRedirect()) return;
                 if (!isLiked) {
@@ -221,15 +229,7 @@ export default function BookDetailScreen() {
                 }
                 await toggleWishlist(book.id);
               }}
-              hitSlop={10}
-              style={styles.wishlistBtn}
-            >
-              <Ionicons
-                name={isLiked ? 'heart' : 'heart-outline'}
-                size={22}
-                color={isLiked ? colors.danger : colors.textSecondary}
-              />
-            </Pressable>
+            />
           </View>
 
           <Text style={styles.bookTitle}>{book.title}</Text>
@@ -419,15 +419,15 @@ export default function BookDetailScreen() {
       </ScrollView>
 
       {addedToast ? (
-        <View style={styles.toastBanner}>
+        <FadeSlideView offsetY={14} style={styles.toastBanner}>
           <Ionicons name="checkmark-circle" size={18} color="#FFFFFF" />
           <Text style={styles.toastText}>Đã thêm {quantity} cuốn vào giỏ hàng!</Text>
-        </View>
+        </FadeSlideView>
       ) : actionError || cartError ? (
-        <View style={[styles.toastBanner, { backgroundColor: colors.danger }]}>
+        <FadeSlideView offsetY={14} style={[styles.toastBanner, { backgroundColor: colors.danger }]}>
           <Ionicons name="alert-circle" size={18} color="#FFFFFF" />
           <Text style={styles.toastText}>{actionError || cartError}</Text>
-        </View>
+        </FadeSlideView>
       ) : null}
 
       {/* STICKY BOTTOM ACTION BAR (IN THE THUMB ZONE) */}
@@ -448,26 +448,24 @@ export default function BookDetailScreen() {
           </Pressable>
         </View>
 
-        <Pressable
+        <ScalePressable
           onPress={handleAddToCart}
-          style={({ pressed }) => [
-            styles.cartBtn,
-            pressed && { opacity: 0.9, transform: [{ scale: 0.98 }] },
-          ]}
+          pressedScale={0.96}
+          haptic="light"
+          style={styles.cartBtn}
         >
           <Ionicons name="cart-outline" size={18} color={colors.primary} />
           <Text style={styles.cartBtnText}>Thêm vào giỏ</Text>
-        </Pressable>
+        </ScalePressable>
 
-        <Pressable
+        <ScalePressable
           onPress={handleBuyNow}
-          style={({ pressed }) => [
-            styles.buyNowBtn,
-            pressed && { opacity: 0.9, transform: [{ scale: 0.98 }] },
-          ]}
+          pressedScale={0.96}
+          haptic="light"
+          style={styles.buyNowBtn}
         >
           <Text style={styles.buyNowBtnText}>Mua ngay</Text>
-        </Pressable>
+        </ScalePressable>
       </View>
 
       {/* IMAGE ZOOM MODAL */}
