@@ -1,11 +1,12 @@
 import React from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Book, formatCurrencyVND } from '@shared/types';
 import { colors } from '@/theme/colors';
 import { useAuth } from '@/hooks/useAuth';
 import { useCart } from '@/hooks/useCart';
+import { ScalePressable } from '@/components/motion/ScalePressable';
 
 interface BookCardProps {
   book: Book;
@@ -23,13 +24,10 @@ export function BookCard({ book, compact = false }: BookCardProps) {
       : 0;
 
   return (
-    <Pressable
+    <ScalePressable
       onPress={() => router.push(`/book/${book.id}`)}
-      style={({ pressed }) => [
-        styles.card,
-        compact && styles.cardCompact,
-        pressed && { transform: [{ scale: 0.98 }], opacity: 0.94 },
-      ]}
+      pressedScale={0.97}
+      style={[styles.card, compact && styles.cardCompact]}
     >
       <View style={styles.coverWrapper}>
         <Image source={{ uri: book.coverUrl }} style={styles.cover} resizeMode="cover" />
@@ -71,8 +69,10 @@ export function BookCard({ book, compact = false }: BookCardProps) {
               <Text style={styles.originalPrice}>{formatCurrencyVND(book.originalPrice)}</Text>
             ) : null}
           </View>
-          <Pressable
+          <ScalePressable
             hitSlop={8}
+            pressedScale={0.92}
+            haptic="light"
             onPress={(e) => {
               e.stopPropagation();
               // Chốt chặn chưa đăng nhập chuẩn TMĐT: chưa có phiên CUSTOMER -> đưa sang màn Đăng nhập
@@ -82,17 +82,14 @@ export function BookCard({ book, compact = false }: BookCardProps) {
               }
               void addToCart(book, 1);
             }}
-            style={({ pressed }) => [
-              styles.addCartBtn,
-              pressed && { backgroundColor: colors.primaryDark, transform: [{ scale: 0.94 }] },
-            ]}
+            style={styles.addCartBtn}
             accessibilityLabel={`Thêm ${book.title} vào giỏ`}
           >
             <Ionicons name="cart-outline" size={18} color={colors.textInverse} />
-          </Pressable>
+          </ScalePressable>
         </View>
       </View>
-    </Pressable>
+    </ScalePressable>
   );
 }
 

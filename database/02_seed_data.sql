@@ -4,9 +4,8 @@
 -- Ảnh bìa lấy theo đúng từng đầu sách qua Open Library Cover ID
 -- ============================================================================
 
--- Tạm ẩn dữ liệu cau_hinh_cua_hang theo yêu cầu
--- INSERT INTO cau_hinh_cua_hang (id, ten_cua_hang, khau_hieu, logo_url, hotline, email_ho_tro, dia_chi_tru_so, phi_ship_mac_dinh, mien_phi_ship_tu, nguong_canh_bao_ton_kho, ngan_hang_ten, ngan_hang_so_tk, ngan_hang_chu_tk) VALUES
--- ('cfg_01', 'Nhà Sách Tri Thức Việt', 'Đọc để bứt phá - Khơi nguồn tri thức', 'https://covers.openlibrary.org/b/id/10527843-M.jpg', '1900 6868', 'hotro@trithucviet.vn', 'Số 1 Đại Cồ Việt, Hai Bà Trưng, Hà Nội', 25000, 300000, 5, 'Vietcombank', '00110099887766', 'CONG TY CO PHAN SACH TRI THUC VIET');
+INSERT INTO cau_hinh_cua_hang (id, ten_cua_hang, khau_hieu, logo_url, hotline, email_ho_tro, dia_chi_tru_so, phi_ship_mac_dinh, mien_phi_ship_tu, nguong_canh_bao_ton_kho, ngan_hang_ten, ngan_hang_so_tk, ngan_hang_chu_tk) VALUES
+('cfg_01', 'Nhà Sách Tri Thức Việt', 'Đọc để bứt phá - Khơi nguồn tri thức', 'https://covers.openlibrary.org/b/id/10527843-M.jpg', '1900 6868', 'hotro@trithucviet.vn', 'Số 1 Đại Cồ Việt, Hai Bà Trưng, Hà Nội', 25000, 300000, 5, 'VietinBank', '109603022005', 'PHAM LE HUU THANG');
 
 INSERT INTO tk_nguoi_dung (id, ho_ten, email, mat_khau_ma_hoa, so_dien_thoai, vai_tro, bi_khoa, tong_chi_tieu, so_don_hang) VALUES
 ('nd_admin', 'Phạm Minh Quân', 'admin@trithucviet.vn', 'hash_admin_123', '0901000001', 'ADMIN', FALSE, 0, 0),

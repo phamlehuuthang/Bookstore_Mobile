@@ -24,8 +24,42 @@ import {
 import { colors } from '@/theme/colors';
 import { useCart } from '@/hooks/useCart';
 import { useAuth } from '@/hooks/useAuth';
+import { authService } from '@/services/authService';
 import { orderService } from '@/services/orderService';
 import { EmptyStateView } from '@/components/common/StateViews';
+import { FadeSlideView } from '@/components/motion/FadeSlideView';
+import { ScalePressable } from '@/components/motion/ScalePressable';
+import { triggerHaptic } from '@/theme/motion';
+import { evaluateVoucher } from '@/utils/voucherEligibility';
+
+function resolveVietQrBankCode(bankName: string): string {
+  const normalized = (bankName || '').toLowerCase();
+  if (normalized.includes('vietcombank') || normalized.includes('vcb')) return 'VCB';
+  if (normalized.includes('mbbank') || normalized.includes('mb')) return 'MB';
+  if (normalized.includes('techcombank') || normalized.includes('tcb')) return 'TCB';
+  if (normalized.includes('bidv')) return 'BIDV';
+  if (normalized.includes('vietinbank') || normalized.includes('icb')) return 'ICB';
+  if (normalized.includes('acb')) return 'ACB';
+  if (normalized.includes('tpbank') || normalized.includes('tpb')) return 'TPB';
+  if (normalized.includes('vpbank') || normalized.includes('vpb')) return 'VPB';
+  if (normalized.includes('agribank')) return 'VBA';
+  return 'VCB';
+}
+
+function buildVietQrImageUrl(params: {
+  bankName: string;
+  accountNumber: string;
+  accountHolder: string;
+  amount: number;
+  addInfo: string;
+}): string {
+  const bankCode = resolveVietQrBankCode(params.bankName);
+  const accNo = encodeURIComponent((params.accountNumber || '109603022005').trim());
+  const amount = Math.max(0, Math.round(params.amount));
+  const addInfo = encodeURIComponent(params.addInfo);
+  const accountName = encodeURIComponent(params.accountHolder || 'PHAM LE HUU THANG');
+  return `https://img.vietqr.io/image/${bankCode}-${accNo}-compact2.png?amount=${amount}&addInfo=${addInfo}&accountName=${accountName}`;
+}
 
 export default function CheckoutScreen() {
   const router = useRouter();
@@ -43,6 +77,7 @@ export default function CheckoutScreen() {
     applyVoucherCode,
     clearVoucher,
     clearSelectedAfterCheckout,
+    refreshCart,
   } = useCart();
 
   const addresses = user?.addresses || [];
@@ -52,7 +87,30 @@ export default function CheckoutScreen() {
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('COD');
   const [orderNote, setOrderNote] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const [createdOrder, setCreatedOrder] = useState<Order | null>(null);
+  const [storeBank, setStoreBank] = useState({
+    bankName: 'VietinBank',
+    bankAccountNumber: '109603022005',
+    bankAccountHolder: 'PHAM LE HUU THANG',
+  });
+
+  useEffect(() => {
+    authService
+      .getPublicStoreConfig()
+      .then((cfg) => {
+        if (cfg.bankAccountNumber) {
+          setStoreBank({
+            bankName: cfg.bankName || 'VietinBank',
+            bankAccountNumber: cfg.bankAccountNumber,
+            bankAccountHolder: cfg.bankAccountHolder || 'PHAM LE HUU THANG',
+          });
+        }
+      })
+      .catch(() => {
+        // Giữ cấu hình mặc định nếu mất kết nối tạm thời
+      });
+  }, []);
 
   // State cho Cửa sổ chọn Voucher (Modal)
   const [voucherModalVisible, setVoucherModalVisible] = useState(false);
@@ -82,13 +140,18 @@ export default function CheckoutScreen() {
   const chosenAddress =
     addresses.find((a) => a.id === selectedAddressId) || addresses[0] || null;
 
-  // Tính số tiền giảm dự kiến của từng Voucher đối với đơn hiện tại
-  const calcEstimatedSaving = (v: Voucher): number => {
-    if (subtotal < v.minOrderValue) return 0;
-    if (v.discountType === 'FIXED') return v.discountValue;
-    const raw = (subtotal * v.discountValue) / 100;
-    return v.maxDiscountAmount ? Math.min(raw, v.maxDiscountAmount) : raw;
-  };
+  // Đánh giá điều kiện từng Voucher (danh mục + đơn tối thiểu) và sắp xếp mã đủ điều kiện lên đầu
+  const evaluatedVouchers = activeVouchers
+    .map((voucher) => ({
+      voucher,
+      evalInfo: evaluateVoucher(voucher, selectedItems, subtotal),
+    }))
+    .sort((a, b) => {
+      if (a.evalInfo.isEligible !== b.evalInfo.isEligible) {
+        return a.evalInfo.isEligible ? -1 : 1;
+      }
+      return b.evalInfo.estimatedSaving - a.evalInfo.estimatedSaving;
+    });
 
   const handleSelectVoucher = async (v: Voucher) => {
     setVoucherInput(v.code);
@@ -101,29 +164,24 @@ export default function CheckoutScreen() {
   const handlePlaceOrder = async () => {
     if (!chosenAddress || selectedItems.length === 0 || isSubmitting) return;
     setIsSubmitting(true);
+    setCheckoutError(null);
     try {
       const newOrder = await orderService.createOrder({
-        userId: user?.id || 'user-cust-1',
-        customerName: chosenAddress.fullName,
-        customerPhone: chosenAddress.phone,
-        shippingAddress: chosenAddress,
-        items: selectedItems.map((entry) => ({
-          bookId: entry.book.id,
-          title: entry.book.title,
-          coverUrl: entry.book.coverUrl,
-          authorName: entry.book.authorName,
-          unitPrice: entry.book.flashSalePrice ?? entry.book.price,
-          quantity: entry.quantity,
-        })),
-        subtotal,
-        shippingFee,
-        discountAmount,
+        addressId: chosenAddress.id,
         voucherCode: discountAmount > 0 ? appliedVoucher?.code : undefined,
         paymentMethod,
         note: orderNote.trim() || undefined,
       });
       clearSelectedAfterCheckout();
+      await refreshCart();
+      triggerHaptic('success');
       setCreatedOrder(newOrder);
+    } catch (err) {
+      setCheckoutError(
+        err instanceof Error
+          ? err.message
+          : 'Không thể đặt hàng lúc này. Vui lòng kiểm tra lại giỏ hàng.'
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -131,20 +189,28 @@ export default function CheckoutScreen() {
 
   // MÀN HÌNH ĐẶT HÀNG THÀNH CÔNG
   if (createdOrder) {
+    const formattedCreatedAddress = [
+      createdOrder.shippingAddress.streetAddress,
+      createdOrder.shippingAddress.ward,
+      createdOrder.shippingAddress.district,
+      createdOrder.shippingAddress.province,
+    ]
+      .filter(Boolean)
+      .join(', ');
+
     return (
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.successContainer}>
-          <View style={styles.successCircle}>
+          <FadeSlideView initialScale={0.88} offsetY={10} useSpringScale style={styles.successCircle}>
             <Ionicons name="checkmark-done" size={44} color="#FFFFFF" />
-          </View>
+          </FadeSlideView>
           <Text style={styles.successTitle}>Đặt hàng thành công!</Text>
           <Text selectable style={styles.successCode}>
             Mã đơn hàng: {createdOrder.orderCode}
           </Text>
           <Text style={styles.successDesc}>
-            Cảm ơn {createdOrder.customerName}! Kiện sách của bạn đang được kho đóng gói
-            chống sốc 3 lớp và sẽ sớm giao tới {createdOrder.shippingAddress.district},{' '}
-            {createdOrder.shippingAddress.province}.
+            Cảm ơn {createdOrder.customerName}! Kiện sách của bạn đã được ghi nhận
+            và sẽ sớm giao tới {formattedCreatedAddress}.
           </Text>
 
           <View style={styles.successSummaryBox}>
@@ -168,6 +234,39 @@ export default function CheckoutScreen() {
                 {PAYMENT_METHOD_LABELS[createdOrder.paymentMethod]}
               </Text>
             </View>
+            {createdOrder.paymentMethod === 'BANK_QR' ? (
+              <View
+                style={{
+                  marginTop: 10,
+                  paddingTop: 10,
+                  borderTopWidth: 1,
+                  borderTopColor: colors.border,
+                  alignItems: 'center',
+                  gap: 6,
+                }}
+              >
+                <Text style={{ fontSize: 12.5, fontWeight: '700', color: colors.primary }}>
+                  Quét mã VietQR để hoàn tất thanh toán
+                </Text>
+                <Image
+                  source={{
+                    uri: buildVietQrImageUrl({
+                      bankName: storeBank.bankName,
+                      accountNumber: storeBank.bankAccountNumber,
+                      accountHolder: storeBank.bankAccountHolder,
+                      amount: createdOrder.totalAmount,
+                      addInfo: `TTV ${createdOrder.orderCode}`,
+                    }),
+                  }}
+                  style={{ width: 190, height: 190, borderRadius: 10, backgroundColor: '#FFFFFF' }}
+                  resizeMode="contain"
+                />
+                <Text selectable style={{ fontSize: 11.5, color: colors.textSecondary, textAlign: 'center' }}>
+                  {storeBank.bankName} • STK: {storeBank.bankAccountNumber}{'\n'}
+                  Nội dung CK: TTV {createdOrder.orderCode}
+                </Text>
+              </View>
+            ) : null}
           </View>
 
           <View style={styles.successActions}>
@@ -200,6 +299,26 @@ export default function CheckoutScreen() {
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={styles.scrollContent}
         >
+          {checkoutError ? (
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 8,
+                padding: 12,
+                borderRadius: 10,
+                backgroundColor: '#FEF2F2',
+                borderWidth: 1,
+                borderColor: '#FECACA',
+              }}
+            >
+              <Ionicons name="alert-circle" size={18} color={colors.danger} />
+              <Text style={{ flex: 1, fontSize: 12.5, color: colors.danger, fontWeight: '600' }}>
+                {checkoutError}
+              </Text>
+            </View>
+          ) : null}
+
           {/* 1. ĐỊA CHỈ NHẬN HÀNG */}
           <View style={styles.card}>
             <View style={styles.cardHeader}>
@@ -347,14 +466,14 @@ export default function CheckoutScreen() {
               </View>
             ) : null}
 
-            {/* Dải Thẻ Voucher Chọn Nhanh 1-Chạm */}
+            {/* Dải Thẻ Voucher Chọn Nhanh 1-Chạm (Hiển thị rõ điều kiện chuẩn sàn TMĐT) */}
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.quickTicketScroll}
             >
-              {activeVouchers.map((v) => {
-                const isEligible = subtotal >= v.minOrderValue;
+              {evaluatedVouchers.map(({ voucher: v, evalInfo }) => {
+                const isEligible = evalInfo.isEligible;
                 const isSelected = appliedVoucher?.code === v.code && discountAmount > 0;
                 return (
                   <Pressable
@@ -389,8 +508,8 @@ export default function CheckoutScreen() {
                           isSelected
                             ? { backgroundColor: colors.primary }
                             : isEligible
-                            ? { backgroundColor: colors.accent }
-                            : { backgroundColor: colors.border },
+                              ? { backgroundColor: colors.accent }
+                              : { backgroundColor: colors.border },
                         ]}
                       >
                         <Text
@@ -406,10 +525,19 @@ export default function CheckoutScreen() {
                     <Text style={styles.miniTicketTitle} numberOfLines={1}>
                       {v.title}
                     </Text>
-                    <Text style={styles.miniTicketCondition}>
+                    <Text style={styles.miniTicketMeta} numberOfLines={1}>
+                      {evalInfo.minOrderLabel} • {evalInfo.scopeLabel}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.miniTicketCondition,
+                        !isEligible && { color: colors.accent },
+                      ]}
+                      numberOfLines={1}
+                    >
                       {isEligible
-                        ? `Tiết kiệm ${formatCurrencyVND(calcEstimatedSaving(v))}`
-                        : `Thiếu ${formatCurrencyVND(v.minOrderValue - subtotal)}`}
+                        ? `Tiết kiệm ${formatCurrencyVND(evalInfo.estimatedSaving)}`
+                        : evalInfo.missingReason}
                     </Text>
                   </Pressable>
                 );
@@ -435,7 +563,7 @@ export default function CheckoutScreen() {
                 {
                   key: 'BANK_QR',
                   title: 'Chuyển khoản ngân hàng (Mã VietQR)',
-                  sub: 'Vietcombank • Tự động xác nhận trong 5 giây',
+                  sub: `${storeBank.bankName} • Tự động xác nhận trong 5 giây`,
                   icon: 'qr-code-outline',
                 },
                 {
@@ -471,17 +599,29 @@ export default function CheckoutScreen() {
             })}
 
             {paymentMethod === 'BANK_QR' ? (
-              <View style={styles.qrPreviewBox}>
-                <Ionicons name="qr-code" size={56} color={colors.primary} />
-                <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={styles.addrName}>
-                    Vietcombank • 0071001234567
+              <View style={[styles.qrPreviewBox, { flexDirection: 'column', alignItems: 'center', gap: 10 }]}>
+                <Image
+                  source={{
+                    uri: buildVietQrImageUrl({
+                      bankName: storeBank.bankName,
+                      accountNumber: storeBank.bankAccountNumber,
+                      accountHolder: storeBank.bankAccountHolder,
+                      amount: finalTotal,
+                      addInfo: `TTV THANH TOAN ${user?.phone || ''}`.trim(),
+                    }),
+                  }}
+                  style={{ width: 185, height: 185, borderRadius: 10, backgroundColor: '#FFFFFF' }}
+                  resizeMode="contain"
+                />
+                <View style={{ width: '100%', gap: 3, alignItems: 'center' }}>
+                  <Text selectable style={styles.addrName}>
+                    {storeBank.bankName} • STK: {storeBank.bankAccountNumber}
                   </Text>
-                  <Text style={styles.addrStreet}>
-                    Chủ TK: CONG TY CP SACH TRI THUC VIET
+                  <Text selectable style={styles.addrStreet}>
+                    Chủ TK: {storeBank.bankAccountHolder}
                   </Text>
-                  <Text style={{ fontSize: 12, fontWeight: '700', color: colors.primary }}>
-                    Số tiền: {formatCurrencyVND(finalTotal)}
+                  <Text style={{ fontSize: 12.5, fontWeight: '700', color: colors.primary }}>
+                    Số tiền tự động điền: {formatCurrencyVND(finalTotal)}
                   </Text>
                 </View>
               </View>
@@ -549,19 +689,20 @@ export default function CheckoutScreen() {
               </View>
             ) : null}
           </View>
-          <Pressable
+          <ScalePressable
             onPress={handlePlaceOrder}
             disabled={isSubmitting || !chosenAddress}
-            style={({ pressed }) => [
+            pressedScale={0.96}
+            haptic="medium"
+            style={[
               styles.confirmBtn,
               (isSubmitting || !chosenAddress) && { opacity: 0.5 },
-              pressed && { opacity: 0.9, transform: [{ scale: 0.98 }] },
             ]}
           >
             <Text style={styles.confirmBtnText}>
               {isSubmitting ? 'Đang xử lý...' : 'Đặt hàng'}
             </Text>
-          </Pressable>
+          </ScalePressable>
         </View>
 
         {/* MODAL CHỌN VOUCHER TRỰC QUAN (CHUẨN SHOPEE / FAHASA) */}
@@ -608,10 +749,10 @@ export default function CheckoutScreen() {
 
               {/* Danh sách tất cả Voucher */}
               <ScrollView contentContainerStyle={styles.modalVoucherList}>
-                {activeVouchers.map((v) => {
-                  const isEligible = subtotal >= v.minOrderValue;
+                {evaluatedVouchers.map(({ voucher: v, evalInfo }) => {
+                  const isEligible = evalInfo.isEligible;
                   const isSelected = appliedVoucher?.code === v.code && discountAmount > 0;
-                  const saving = calcEstimatedSaving(v);
+                  const saving = evalInfo.estimatedSaving;
 
                   return (
                     <Pressable
@@ -650,7 +791,10 @@ export default function CheckoutScreen() {
                           <Text style={styles.ticketExp}>HSD: {v.endDate}</Text>
                         </View>
                         <Text style={styles.ticketTitleText}>{v.title}</Text>
-                        <Text style={styles.ticketDescText}>{v.description}</Text>
+                        <Text style={styles.ticketDescText}>
+                          {evalInfo.minOrderLabel} • {evalInfo.scopeLabel}
+                          {v.remainingUses > 0 ? ` • Còn ${v.remainingUses} lượt` : ''}
+                        </Text>
 
                         {isEligible ? (
                           <Text style={styles.ticketEligibleText}>
@@ -658,7 +802,7 @@ export default function CheckoutScreen() {
                           </Text>
                         ) : (
                           <Text style={styles.ticketMissingText}>
-                            Mua thêm {formatCurrencyVND(v.minOrderValue - subtotal)} để dùng mã này
+                            {evalInfo.missingReason} để dùng mã này
                           </Text>
                         )}
                       </View>
@@ -672,8 +816,8 @@ export default function CheckoutScreen() {
                             isSelected
                               ? colors.primary
                               : isEligible
-                              ? colors.textSecondary
-                              : colors.border
+                                ? colors.textSecondary
+                                : colors.border
                           }
                         />
                       </View>
@@ -932,6 +1076,11 @@ const styles = StyleSheet.create({
   miniTicketTitle: {
     fontSize: 11,
     color: colors.textSecondary,
+  },
+  miniTicketMeta: {
+    fontSize: 10,
+    color: colors.textMuted,
+    fontWeight: '500',
   },
   miniTicketCondition: {
     fontSize: 10.5,
