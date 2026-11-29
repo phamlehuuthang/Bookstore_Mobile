@@ -135,6 +135,21 @@ public class BookstoreAiTools {
         List<String> queryTokens = extractMeaningfulTokens(normalizedQuery);
         String cleanedPhrase = String.join(" ", queryTokens);
 
+        // Ưu tiên tuyệt đối nếu khách tìm đích danh theo tên Tác giả (không đệm sách lạc đề từ tác giả khác)
+        if (!cleanedPhrase.isBlank() && cleanedPhrase.length() >= 4) {
+            List<Sach> exactAuthorMatches = visibleInStock.stream()
+                    .filter(s -> {
+                        String aNorm = normalizeText(s.getTacGia().getTenTacGia());
+                        return aNorm.length() >= 4 && (aNorm.contains(cleanedPhrase) || normalizedQuery.contains(aNorm));
+                    })
+                    .sorted(Comparator.comparingInt((Sach s) -> s.getDaBan() == null ? 0 : s.getDaBan()).reversed())
+                    .limit(safeLimit)
+                    .toList();
+            if (!exactAuthorMatches.isEmpty()) {
+                return exactAuthorMatches.stream().map(this::toBookDto).toList();
+            }
+        }
+
         List<String> semanticIds = (query != null && !query.isBlank())
                 ? bookVectorService.findSemanticMatchIds(query, safeLimit * 3)
                 : List.of();
@@ -904,6 +919,69 @@ public class BookstoreAiTools {
             }
         }
         return tokens;
+    }
+
+    /**
+     * Tool #11: Lấy tổng quan kho sách hiện có tại cửa hàng (tổng số đầu sách, phân bố danh mục, khoảng giá & sách tiêu biểu).
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Object> getStoreCatalogOverview(int sampleLimit) {
+        int safeLimit = Math.max(1, Math.min(sampleLimit <= 0 ? 6 : sampleLimit, 8));
+        List<Sach> allAvailable = sachRepository.findAllWithDetails().stream()
+                .filter(s -> Boolean.TRUE.equals(s.getHienThi()) && s.getTonKho() != null && s.getTonKho() > 0)
+                .toList();
+
+        Map<String, Integer> categoryCounts = new LinkedHashMap<>();
+        BigDecimal minPrice = null;
+        BigDecimal maxPrice = null;
+        int flashSaleCount = 0;
+
+        for (Sach book : allAvailable) {
+            String catName = book.getDanhMuc() != null ? book.getDanhMuc().getTenDanhMuc() : "Khác";
+            categoryCounts.merge(catName, 1, Integer::sum);
+            BigDecimal price = effectivePrice(book);
+            if (price.compareTo(BigDecimal.ZERO) > 0) {
+                if (minPrice == null || price.compareTo(minPrice) < 0) minPrice = price;
+                if (maxPrice == null || price.compareTo(maxPrice) > 0) maxPrice = price;
+            }
+            if (Boolean.TRUE.equals(book.getDangFlashSale())) {
+                flashSaleCount++;
+            }
+        }
+
+        List<Map<String, Object>> sortedCategories = categoryCounts.entrySet().stream()
+                .sorted(Map.Entry.<String, Integer>comparingByValue().reversed())
+                .map(e -> Map.<String, Object>of("category", e.getKey(), "count", e.getValue()))
+                .toList();
+
+        // Chọn sách tiêu biểu đa dạng theo từng danh mục (mỗi danh mục 1 cuốn bán chạy nhất trước)
+        List<Sach> sortedBySold = allAvailable.stream()
+                .sorted(Comparator.comparingInt((Sach s) -> s.getDaBan() == null ? 0 : s.getDaBan()).reversed())
+                .toList();
+        List<BookDto> featured = new ArrayList<>();
+        Set<String> seenCats = new HashSet<>();
+        for (Sach book : sortedBySold) {
+            if (featured.size() >= safeLimit) break;
+            String catId = book.getDanhMuc() != null ? book.getDanhMuc().getId() : "";
+            if (seenCats.add(catId)) {
+                featured.add(toBookDto(book));
+            }
+        }
+        for (Sach book : sortedBySold) {
+            if (featured.size() >= safeLimit) break;
+            if (featured.stream().noneMatch(b -> b.id().equals(book.getId()))) {
+                featured.add(toBookDto(book));
+            }
+        }
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("totalBooksInStock", allAvailable.size());
+        result.put("flashSaleCount", flashSaleCount);
+        result.put("minPriceVnd", minPrice == null ? BigDecimal.ZERO : minPrice);
+        result.put("maxPriceVnd", maxPrice == null ? BigDecimal.ZERO : maxPrice);
+        result.put("categories", sortedCategories);
+        result.put("featuredBooks", featured);
+        return result;
     }
 
     private Set<String> splitWords(String normalized) {
