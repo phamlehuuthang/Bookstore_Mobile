@@ -1,16 +1,8 @@
 import React, { useEffect, useRef } from 'react';
-import { Pressable, StyleProp, ViewStyle } from 'react-native';
+import { Animated, Pressable, StyleProp, ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import Animated, {
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withSequence,
-  withSpring,
-  withTiming,
-} from 'react-native-reanimated';
 import { colors } from '@/theme/colors';
-import { EASE_OUT, MOTION_DURATION, SPRING_SNAPPY, triggerHaptic } from '@/theme/motion';
+import { EASE_OUT, USE_NATIVE_DRIVER, springTo, triggerHaptic } from '@/theme/motion';
 
 interface AnimatedHeartButtonProps {
   isLiked: boolean;
@@ -28,42 +20,37 @@ export function AnimatedHeartButton({
   size = 22,
   style,
 }: AnimatedHeartButtonProps) {
-  const reducedMotion = useReducedMotion();
-  const scale = useSharedValue(1);
+  const scale = useRef(new Animated.Value(1)).current;
   const prevLikedRef = useRef(isLiked);
 
   useEffect(() => {
-    if (isLiked && !prevLikedRef.current && !reducedMotion) {
-      scale.value = withSequence(
-        withSpring(1.26, SPRING_SNAPPY),
-        withSpring(1, SPRING_SNAPPY)
-      );
+    if (isLiked && !prevLikedRef.current) {
+      Animated.sequence([springTo(scale, 1.25, 28, 8), springTo(scale, 1, 22, 5)]).start();
     }
     prevLikedRef.current = isLiked;
-  }, [isLiked, reducedMotion, scale]);
-
-  const animatedStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
-  }));
+  }, [isLiked, scale]);
 
   return (
     <Pressable
       onPress={() => {
         triggerHaptic('light');
-        if (!reducedMotion) {
-          scale.value = withSequence(
-            withTiming(0.88, { duration: 70, easing: EASE_OUT }),
-            withSpring(1.24, SPRING_SNAPPY),
-            withSpring(1, SPRING_SNAPPY)
-          );
-        }
+        Animated.sequence([
+          Animated.timing(scale, {
+            toValue: 0.88,
+            duration: 65,
+            easing: EASE_OUT,
+            useNativeDriver: USE_NATIVE_DRIVER,
+          }),
+          springTo(scale, 1.22, 28, 8),
+          springTo(scale, 1, 22, 5),
+        ]).start();
         void onPress();
       }}
       hitSlop={10}
       style={style}
       accessibilityLabel={isLiked ? 'Bỏ yêu thích sách' : 'Thêm vào sách yêu thích'}
     >
-      <Animated.View style={animatedStyle}>
+      <Animated.View style={{ transform: [{ scale }] }}>
         <Ionicons
           name={isLiked ? 'heart' : 'heart-outline'}
           size={size}

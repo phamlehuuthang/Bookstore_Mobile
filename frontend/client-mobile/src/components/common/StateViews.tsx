@@ -1,47 +1,39 @@
-import React, { useEffect } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import Animated, {
-  cancelAnimation,
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withRepeat,
-  withTiming,
-} from 'react-native-reanimated';
 import { colors } from '@/theme/colors';
-import { EASE_IN_OUT, MOTION_DURATION } from '@/theme/motion';
+import { EASE_IN_OUT, MOTION_DURATION, USE_NATIVE_DRIVER } from '@/theme/motion';
 
 export function BookGridSkeleton({ count = 4 }: { count?: number }) {
-  const reducedMotion = useReducedMotion();
-  const pulseOpacity = useSharedValue(0.85);
+  const pulseOpacity = useRef(new Animated.Value(0.85)).current;
 
   useEffect(() => {
-    if (reducedMotion) {
-      pulseOpacity.value = 0.75;
-      return;
-    }
-    pulseOpacity.value = withRepeat(
-      withTiming(0.45, {
-        duration: MOTION_DURATION.skeletonPulse,
-        easing: EASE_IN_OUT,
-      }),
-      -1,
-      true
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulseOpacity, {
+          toValue: 0.45,
+          duration: MOTION_DURATION.skeletonPulse,
+          easing: EASE_IN_OUT,
+          useNativeDriver: USE_NATIVE_DRIVER,
+        }),
+        Animated.timing(pulseOpacity, {
+          toValue: 0.85,
+          duration: MOTION_DURATION.skeletonPulse,
+          easing: EASE_IN_OUT,
+          useNativeDriver: USE_NATIVE_DRIVER,
+        }),
+      ])
     );
+    loop.start();
     return () => {
-      cancelAnimation(pulseOpacity);
+      loop.stop();
     };
-  }, [pulseOpacity, reducedMotion]);
-
-  const pulseStyle = useAnimatedStyle(() => ({
-    opacity: pulseOpacity.value,
-  }));
+  }, [pulseOpacity]);
 
   return (
     <View style={styles.skeletonGrid}>
       {Array.from({ length: count }).map((_, idx) => (
-        <Animated.View key={idx} style={[styles.skeletonCard, pulseStyle]}>
+        <Animated.View key={idx} style={[styles.skeletonCard, { opacity: pulseOpacity }]}>
           <View style={styles.skeletonCover} />
           <View style={styles.skeletonLineWide} />
           <View style={styles.skeletonLineMedium} />

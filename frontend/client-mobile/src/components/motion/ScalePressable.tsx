@@ -1,12 +1,12 @@
-import React from 'react';
-import { Pressable, PressableProps, StyleProp, ViewStyle } from 'react-native';
-import Animated, {
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withTiming,
-} from 'react-native-reanimated';
-import { EASE_OUT, HapticKind, MOTION_DURATION, triggerHaptic } from '@/theme/motion';
+import React, { useRef } from 'react';
+import { Animated, Pressable, PressableProps, StyleProp, ViewStyle } from 'react-native';
+import {
+  EASE_OUT,
+  HapticKind,
+  MOTION_DURATION,
+  USE_NATIVE_DRIVER,
+  triggerHaptic,
+} from '@/theme/motion';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -18,8 +18,7 @@ interface ScalePressableProps extends Omit<PressableProps, 'style'> {
 }
 
 /**
- * Nút/Thẻ có độ lún vật lý mượt trên UI thread (scale 0.97 trong 110ms ease-out).
- * Dùng Animated.createAnimatedComponent(Pressable) trực tiếp để giữ nguyên 100% bố cục flex/width.
+ * Nút/Thẻ có độ lún vật lý mượt 60fps trên native driver (scale 0.97 trong 110ms ease-out).
  */
 export function ScalePressable({
   children,
@@ -32,37 +31,54 @@ export function ScalePressable({
   onPress,
   ...rest
 }: ScalePressableProps) {
-  const reducedMotion = useReducedMotion();
-  const scale = useSharedValue(1);
-  const opacity = useSharedValue(1);
-
-  const animatedStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
-    opacity: opacity.value,
-  }));
+  const scale = useRef(new Animated.Value(1)).current;
+  const opacity = useRef(new Animated.Value(1)).current;
 
   return (
     <AnimatedPressable
       {...rest}
       disabled={disabled}
-      style={[style, animatedStyle]}
+      style={[
+        style,
+        {
+          opacity,
+          transform: [{ scale }],
+        },
+      ]}
       onPressIn={(e) => {
         if (!disabled) {
-          if (reducedMotion) {
-            opacity.value = withTiming(0.86, { duration: MOTION_DURATION.press, easing: EASE_OUT });
-          } else {
-            scale.value = withTiming(pressedScale, {
+          Animated.parallel([
+            Animated.timing(scale, {
+              toValue: pressedScale,
               duration: MOTION_DURATION.press,
               easing: EASE_OUT,
-            });
-            opacity.value = withTiming(0.94, { duration: MOTION_DURATION.press, easing: EASE_OUT });
-          }
+              useNativeDriver: USE_NATIVE_DRIVER,
+            }),
+            Animated.timing(opacity, {
+              toValue: 0.94,
+              duration: MOTION_DURATION.press,
+              easing: EASE_OUT,
+              useNativeDriver: USE_NATIVE_DRIVER,
+            }),
+          ]).start();
         }
         onPressIn?.(e);
       }}
       onPressOut={(e) => {
-        scale.value = withTiming(1, { duration: MOTION_DURATION.press, easing: EASE_OUT });
-        opacity.value = withTiming(1, { duration: MOTION_DURATION.press, easing: EASE_OUT });
+        Animated.parallel([
+          Animated.timing(scale, {
+            toValue: 1,
+            duration: MOTION_DURATION.press,
+            easing: EASE_OUT,
+            useNativeDriver: USE_NATIVE_DRIVER,
+          }),
+          Animated.timing(opacity, {
+            toValue: 1,
+            duration: MOTION_DURATION.press,
+            easing: EASE_OUT,
+            useNativeDriver: USE_NATIVE_DRIVER,
+          }),
+        ]).start();
         onPressOut?.(e);
       }}
       onPress={(e) => {

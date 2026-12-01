@@ -1,13 +1,6 @@
 import React, { useEffect, useRef } from 'react';
-import { StyleProp, Text, TextStyle, ViewStyle } from 'react-native';
-import Animated, {
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withSequence,
-  withSpring,
-} from 'react-native-reanimated';
-import { SPRING_SNAPPY } from '@/theme/motion';
+import { Animated, StyleProp, Text, TextStyle, ViewStyle } from 'react-native';
+import { springTo } from '@/theme/motion';
 
 interface AnimatedBadgeProps {
   count: number;
@@ -19,28 +12,20 @@ interface AnimatedBadgeProps {
  * Chấm số giỏ hàng / thông báo tự bật nảy nhẹ khi số lượng thay đổi.
  */
 export function AnimatedBadge({ count, style, textStyle }: AnimatedBadgeProps) {
-  const reducedMotion = useReducedMotion();
-  const scale = useSharedValue(1);
+  const scale = useRef(new Animated.Value(1)).current;
   const prevCountRef = useRef(count);
 
   useEffect(() => {
-    if (count > 0 && count !== prevCountRef.current && !reducedMotion) {
-      scale.value = withSequence(
-        withSpring(1.3, SPRING_SNAPPY),
-        withSpring(1, SPRING_SNAPPY)
-      );
+    if (count > 0 && count !== prevCountRef.current) {
+      Animated.sequence([springTo(scale, 1.3, 28, 8), springTo(scale, 1, 22, 5)]).start();
     }
     prevCountRef.current = count;
-  }, [count, reducedMotion, scale]);
-
-  const animatedStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
-  }));
+  }, [count, scale]);
 
   if (count <= 0) return null;
 
   return (
-    <Animated.View style={[style, animatedStyle]}>
+    <Animated.View style={[style, { transform: [{ scale }] }]}>
       <Text style={textStyle}>{count > 99 ? '99+' : count}</Text>
     </Animated.View>
   );

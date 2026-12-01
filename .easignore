@@ -1,0 +1,14 @@
+# Chi upload frontend/client-mobile va shared len EAS Build (loai bo backend, admin-web, database de giam dung luong < 1MB)
+.git/
+.vscode/
+.github/
+backend/
+database/
+frontend/admin-web/
+**/node_modules/
+**/.expo/
+**/dist/
+**/build/
+*.log
+*.md
+*.apk

@@ -1,10 +1,6 @@
-import { Platform } from 'react-native';
-import { Easing } from 'react-native-reanimated';
+import { Animated, Easing, Platform } from 'react-native';
 import * as Haptics from 'expo-haptics';
 
-/**
- * Thông số chuyển động chuẩn theo expo-animation (UI-thread Reanimated, không vượt quá 300ms).
- */
 export const MOTION_DURATION = {
   press: 110,
   toggle: 160,
@@ -15,15 +11,21 @@ export const MOTION_DURATION = {
 export const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 export const EASE_IN_OUT = Easing.bezier(0.77, 0, 0.175, 1);
 
-export const SPRING_GENTLE = {
-  duration: 320,
-  dampingRatio: 0.88,
-} as const;
+export const USE_NATIVE_DRIVER = Platform.OS !== 'web';
 
-export const SPRING_SNAPPY = {
-  duration: 240,
-  dampingRatio: 0.72,
-} as const;
+export function springTo(
+  value: Animated.Value,
+  toValue: number,
+  speed = 22,
+  bounciness = 6
+): Animated.CompositeAnimation {
+  return Animated.spring(value, {
+    toValue,
+    speed,
+    bounciness,
+    useNativeDriver: USE_NATIVE_DRIVER,
+  });
+}
 
 export type HapticKind = 'light' | 'medium' | 'selection' | 'success' | 'error';
 

@@ -6,6 +6,9 @@
     "preview-apk": {
       "android": {
         "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://bookstore-trithucviet-api.onrender.com"
       }
     },
     "production": {
