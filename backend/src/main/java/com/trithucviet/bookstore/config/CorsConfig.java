@@ -17,15 +17,24 @@ public class CorsConfig {
 
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
-        List<String> origins = Arrays.stream(allowedOriginsRaw.split(","))
-                .map(String::trim)
-                .filter(s -> !s.isEmpty())
-                .toList();
+        List<String> originPatterns = new java.util.ArrayList<>(
+                Arrays.stream(allowedOriginsRaw.split(","))
+                        .map(String::trim)
+                        .map(s -> s.replaceAll("/+$", ""))
+                        .filter(s -> !s.isEmpty())
+                        .toList()
+        );
+        if (!originPatterns.contains("https://bookstore-mobile-five.vercel.app")) {
+            originPatterns.add("https://bookstore-mobile-five.vercel.app");
+        }
+        if (!originPatterns.contains("https://*.vercel.app")) {
+            originPatterns.add("https://*.vercel.app");
+        }
 
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(origins);
+        configuration.setAllowedOriginPatterns(originPatterns);
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "X-Requested-With"));
+        configuration.setAllowedHeaders(List.of("*"));
         configuration.setExposedHeaders(List.of("Authorization", "Content-Disposition"));
         configuration.setAllowCredentials(true);
         configuration.setMaxAge(3600L);

@@ -56,6 +56,8 @@ public class SecurityConfig {
                         })
                 )
                 .authorizeHttpRequests(auth -> auth
+                        // Cho phep toan bo preflight CORS (OPTIONS) di qua khong bi chan 401/403
+                        .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         // Cac cong cong khai khong can dang nhap
                         .requestMatchers("/api/v1/auth/**", "/api/admin/auth/**", "/error").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/books/**", "/api/v1/categories/**", "/api/v1/vouchers/active", "/api/v1/store-config").permitAll()
